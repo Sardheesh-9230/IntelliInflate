@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IntelliInflate - Interactive Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <h1 class="logo">
+                    <span class="logo-icon">🚗</span>
+                    IntelliInflate
+                </h1>
+                <div class="header-controls">
+                    <button id="demoModeBtn" class="btn btn-secondary">
+                        <span class="icon">🎮</span> Demo Mode
+                    </button>
+                    <button id="connectBtn" class="btn btn-primary">
+                        <span class="icon">📡</span> Connect ESP32
+                    </button>
+                    <div class="connection-status" id="connectionStatus">
+                        <span class="status-dot disconnected"></span>
+                        <span class="status-text">Disconnected</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard -->
+    <main class="dashboard">
+        <div class="container">
+            <!-- Overall Health Status -->
+            <section class="health-overview">
+                <div class="card health-card" id="healthCard">
+                    <div class="card-content">
+                        <div class="health-info">
+                            <h2>Overall Health Status</h2>
+                            <div class="health-status" id="healthStatus">
+                                <span class="health-icon">✓</span>
+                                <span class="health-text">Excellent</span>
+                            </div>
+                            <p class="health-description" id="healthDescription">
+                                All systems operating normally
+                            </p>
+                        </div>
+                        <div class="health-visual">
+                            <canvas id="healthGauge"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Alerts Section -->
+            <section class="alerts-section" id="alertsSection" style="display: none;">
+                <div class="card alert-card">
+                    <div class="card-header">
+                        <h3>
+                            <span class="icon">⚠️</span>
+                            Active Alerts
+                        </h3>
+                        <span class="alert-count" id="alertCount">0</span>
+                    </div>
+                    <div class="card-content">
+                        <div id="alertsList" class="alerts-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Vehicle Stats Grid -->
+            <section class="stats-grid">
+                <div class="card stat-card">
+                    <div class="stat-icon speed">🏁</div>
+                    <div class="stat-content">
+                        <h3>Speed</h3>
+                        <p class="stat-value" id="speedValue">0</p>
+                        <p class="stat-unit">km/h</p>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="stat-icon fuel">⛽</div>
+                    <div class="stat-content">
+                        <h3>Fuel Level</h3>
+                        <p class="stat-value" id="fuelValue">0</p>
+                        <p class="stat-unit">%</p>
+                        <div class="fuel-bar">
+                            <div class="fuel-fill" id="fuelFill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="stat-icon temp">🌡️</div>
+                    <div class="stat-content">
+                        <h3>Engine Temp</h3>
+                        <p class="stat-value" id="engineTempValue">0</p>
+                        <p class="stat-unit">°C</p>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="stat-icon battery">🔋</div>
+                    <div class="stat-content">
+                        <h3>Battery</h3>
+                        <p class="stat-value" id="batteryValue">0</p>
+                        <p class="stat-unit">V</p>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="stat-icon odometer">📍</div>
+                    <div class="stat-content">
+                        <h3>Odometer</h3>
+                        <p class="stat-value" id="odometerValue">0</p>
+                        <p class="stat-unit">km</p>
+                    </div>
+                </div>
+
+                <div class="card stat-card">
+                    <div class="stat-icon engine">⚙️</div>
+                    <div class="stat-content">
+                        <h3>Engine Status</h3>
+                        <p class="stat-value engine-status" id="engineStatusValue">OFF</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tire Health Monitor -->
+            <section class="tire-section">
+                <div class="card tire-card">
+                    <div class="card-header">
+                        <h3>
+                            <span class="icon">🚘</span>
+                            Tire Health Monitor
+                        </h3>
+                        <div class="tire-legend">
+                            <span class="legend-item good">● Good</span>
+                            <span class="legend-item warning">● Warning</span>
+                            <span class="legend-item critical">● Critical</span>
+                        </div>
+                    </div>
+                    <div class="card-content">
+                        <div class="tire-grid">
+                            <!-- Front Tires -->
+                            <div class="tire-row">
+                                <div class="tire front-left" id="tireFrontLeft">
+                                    <div class="tire-visual">
+                                        <div class="tire-icon">
+                                            <svg viewBox="0 0 100 100" class="tire-svg">
+                                                <circle cx="50" cy="50" r="45" class="tire-outer"/>
+                                                <circle cx="50" cy="50" r="30" class="tire-inner"/>
+                                                <circle cx="50" cy="50" r="15" class="tire-center"/>
+                                            </svg>
+                                        </div>
+                                        <div class="tire-status-indicator"></div>
+                                    </div>
+                                    <div class="tire-info">
+                                        <h4>Front Left</h4>
+                                        <div class="tire-metrics">
+                                            <div class="metric">
+                                                <span class="metric-label">Pressure</span>
+                                                <span class="metric-value pressure-value">-- PSI</span>
+                                            </div>
+                                            <div class="metric">
+                                                <span class="metric-label">Temp</span>
+                                                <span class="metric-value temp-value">-- °C</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="tire front-right" id="tireFrontRight">
+                                    <div class="tire-visual">
+                                        <div class="tire-icon">
+                                            <svg viewBox="0 0 100 100" class="tire-svg">
+                                                <circle cx="50" cy="50" r="45" class="tire-outer"/>
+                                                <circle cx="50" cy="50" r="30" class="tire-inner"/>
+                                                <circle cx="50" cy="50" r="15" class="tire-center"/>
+                                            </svg>
+                                        </div>
+                                        <div class="tire-status-indicator"></div>
+                                    </div>
+                                    <div class="tire-info">
+                                        <h4>Front Right</h4>
+                                        <div class="tire-metrics">
+                                            <div class="metric">
+                                                <span class="metric-label">Pressure</span>
+                                                <span class="metric-value pressure-value">-- PSI</span>
+                                            </div>
+                                            <div class="metric">
+                                                <span class="metric-label">Temp</span>
+                                                <span class="metric-value temp-value">-- °C</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Vehicle Body Visualization -->
+                            <div class="vehicle-body">
+                                <div class="vehicle-shape">
+                                    <div class="vehicle-front"></div>
+                                    <div class="vehicle-main"></div>
+                                    <div class="vehicle-rear"></div>
+                                </div>
+                            </div>
+
+                            <!-- Rear Tires -->
+                            <div class="tire-row">
+                                <div class="tire rear-left" id="tireRearLeft">
+                                    <div class="tire-visual">
+                                        <div class="tire-icon">
+                                            <svg viewBox="0 0 100 100" class="tire-svg">
+                                                <circle cx="50" cy="50" r="45" class="tire-outer"/>
+                                                <circle cx="50" cy="50" r="30" class="tire-inner"/>
+                                                <circle cx="50" cy="50" r="15" class="tire-center"/>
+                                            </svg>
+                                        </div>
+                                        <div class="tire-status-indicator"></div>
+                                    </div>
+                                    <div class="tire-info">
+                                        <h4>Rear Left</h4>
+                                        <div class="tire-metrics">
+                                            <div class="metric">
+                                                <span class="metric-label">Pressure</span>
+                                                <span class="metric-value pressure-value">-- PSI</span>
+                                            </div>
+                                            <div class="metric">
+                                                <span class="metric-label">Temp</span>
+                                                <span class="metric-value temp-value">-- °C</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="tire rear-right" id="tireRearRight">
+                                    <div class="tire-visual">
+                                        <div class="tire-icon">
+                                            <svg viewBox="0 0 100 100" class="tire-svg">
+                                                <circle cx="50" cy="50" r="45" class="tire-outer"/>
+                                                <circle cx="50" cy="50" r="30" class="tire-inner"/>
+                                                <circle cx="50" cy="50" r="15" class="tire-center"/>
+                                            </svg>
+                                        </div>
+                                        <div class="tire-status-indicator"></div>
+                                    </div>
+                                    <div class="tire-info">
+                                        <h4>Rear Right</h4>
+                                        <div class="tire-metrics">
+                                            <div class="metric">
+                                                <span class="metric-label">Pressure</span>
+                                                <span class="metric-value pressure-value">-- PSI</span>
+                                            </div>
+                                            <div class="metric">
+                                                <span class="metric-label">Temp</span>
+                                                <span class="metric-value temp-value">-- °C</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Charts Section -->
+            <section class="charts-section">
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>
+                            <span class="icon">📊</span>
+                            Tire Pressure History
+                        </h3>
+                    </div>
+                    <div class="card-content">
+                        <canvas id="pressureChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h3>
+                            <span class="icon">🌡️</span>
+                            Temperature Trends
+                        </h3>
+                    </div>
+                    <div class="card-content">
+                        <canvas id="temperatureChart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2026 IntelliInflate - Vehicle & Tire Health Monitoring System</p>
+            <p class="footer-note">
+                <span id="lastUpdate">Last update: Never</span> • 
+                <span id="dataSource">Data source: Not connected</span>
+            </p>
+        </div>
+    </footer>
+
+    <!-- Connection Modal -->
+    <div id="connectionModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Connect to ESP32</h2>
+                <button class="modal-close" id="modalClose">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="connection-options">
+                    <button id="bluetoothConnect" class="connection-option">
+                        <span class="option-icon">📶</span>
+                        <h3>Web Bluetooth</h3>
+                        <p>Connect directly via Bluetooth (Chrome/Edge)</p>
+                    </button>
+                    <button id="websocketConnect" class="connection-option">
+                        <span class="option-icon">🌐</span>
+                        <h3>WebSocket Server</h3>
+                        <p>Connect via local WebSocket bridge</p>
+                    </button>
+                    <button id="serialConnect" class="connection-option">
+                        <span class="option-icon">🔌</span>
+                        <h3>Web Serial</h3>
+                        <p>Connect via USB serial (Chrome/Edge)</p>
+                    </button>
+                </div>
+                <div id="connectionDetails" class="connection-details" style="display: none;">
+                    <p id="connectionMessage">Connecting...</p>
+                    <div class="loader"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

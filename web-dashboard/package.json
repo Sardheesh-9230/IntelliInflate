@@ -1,0 +1,17 @@
+{
+  "name": "intellinflate-websocket-server",
+  "version": "1.0.0",
+  "description": "WebSocket server for IntelliInflate ESP32 communication",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["websocket", "esp32", "serial", "iot"],
+  "author": "IntelliInflate Team",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.14.2",
+    "serialport": "^12.0.0",
+    "@serialport/parser-readline": "^12.0.0"
+  }
+}
