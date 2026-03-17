@@ -15,7 +15,7 @@ import com.example.intellinflate.viewmodel.PsiPilotUIState
 import com.example.intellinflate.viewmodel.PsiPilotViewModel
 
 /**
- * Main PSI PILOT App Screen with Navigation
+ * Main IntelliInflate App Screen with Navigation
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,8 +42,9 @@ fun PsiPilotMainScreen(
                 NavigationTab.DASHBOARD -> {
                     PsiPilotDashboard(
                         uiState = uiState,
-                        onStartSession = { viewModel.startNewSession() },
-                        onDetectVehicle = { viewModel.detectVehicle() }
+                        onDetectVehicle = { viewModel.detectVehicle() },
+                        onNavigateToScan = { viewModel.selectNavigationTab(NavigationTab.TIRE_SCAN) },
+                        onNavigateToVehicle = { viewModel.selectNavigationTab(NavigationTab.VEHICLE_DETECTION) }
                     )
                 }
                 NavigationTab.VEHICLE_DETECTION -> {
@@ -61,18 +62,8 @@ fun PsiPilotMainScreen(
                         onScanAllTires = { viewModel.scanAllTires() }
                     )
                 }
-                NavigationTab.INFLATION -> {
-                    InflationControlScreen(
-                        uiState = uiState,
-                        onStartInflation = { tire -> viewModel.startInflation(tire) },
-                        onStopInflation = { viewModel.stopInflation() },
-                        onSetTargetPSI = { psi -> viewModel.setTargetPSI(psi) }
-                    )
-                }
                 NavigationTab.HISTORY -> {
-                    ServiceHistoryScreen(
-                        serviceHistory = uiState.serviceHistory
-                    )
+                    ServiceHistoryScreen()
                 }
             }
         }
@@ -100,16 +91,15 @@ private fun PsiPilotTopBar(uiState: PsiPilotUIState) {
         title = {
             Column {
                 Text(
-                    text = "PSI PILOT",
+                    text = "IntelliInflate",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
-                if (uiState.stationInfo != null) {
-                    Text(
-                        text = uiState.stationInfo.name,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                Text(
+                    text = "Tire Health Monitoring",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
@@ -141,13 +131,7 @@ private fun PsiPilotBottomBar(
             selected = selectedTab == NavigationTab.TIRE_SCAN,
             onClick = { onTabSelected(NavigationTab.TIRE_SCAN) },
             icon = { Icon(Icons.Default.Scanner, contentDescription = null) },
-            label = { Text("Scan") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == NavigationTab.INFLATION,
-            onClick = { onTabSelected(NavigationTab.INFLATION) },
-            icon = { Icon(Icons.Default.Air, contentDescription = null) },
-            label = { Text("Inflate") }
+            label = { Text("Health Scan") }
         )
         NavigationBarItem(
             selected = selectedTab == NavigationTab.HISTORY,
@@ -178,7 +162,7 @@ private fun ConnectionPromptScreen(
         Spacer(Modifier.height(24.dp))
         
         Text(
-            text = "Welcome to PSI PILOT",
+            text = "Welcome to IntelliInflate",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
@@ -186,7 +170,7 @@ private fun ConnectionPromptScreen(
         Spacer(Modifier.height(8.dp))
         
         Text(
-            text = "AI-Powered Smart Tire Inflation System",
+            text = "AI-Powered Tyre Health Detection System",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -214,7 +198,7 @@ private fun ConnectionDialog(
     
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect to PSI PILOT Station") },
+        title = { Text("Connect to IntelliInflate Station") },
         text = {
             Column {
                 OutlinedTextField(
@@ -304,30 +288,12 @@ private fun ErrorScreen(
     }
 }
 
-// Placeholder screens for remaining tabs
 @Composable
-private fun InflationControlScreen(
-    uiState: PsiPilotUIState,
-    onStartInflation: (com.example.intellinflate.models.TirePosition) -> Unit,
-    onStopInflation: () -> Unit,
-    onSetTargetPSI: (com.example.intellinflate.models.TiresPSI) -> Unit
-) {
+private fun ServiceHistoryScreen() {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = androidx.compose.ui.Alignment.Center
     ) {
-        Text("Inflation Control - Coming Soon")
-    }
-}
-
-@Composable
-private fun ServiceHistoryScreen(
-    serviceHistory: com.example.intellinflate.models.ServiceHistory?
-) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = androidx.compose.ui.Alignment.Center
-    ) {
-        Text("Service History - ${serviceHistory?.services?.size ?: 0} records")
+        Text("Service History")
     }
 }

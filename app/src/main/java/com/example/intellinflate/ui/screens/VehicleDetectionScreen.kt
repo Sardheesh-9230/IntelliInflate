@@ -207,11 +207,6 @@ private fun VehicleDetectionContent(
     // Vehicle Details
     VehicleDetailsCard(vehicleProfile, detectedVehicle)
     
-    Spacer(modifier = Modifier.height(12.dp))
-    
-    // Recommended PSI
-    RecommendedPSICard(vehicleProfile.recommendedPSI)
-    
     Spacer(modifier = Modifier.height(24.dp))
     
     // Continue Button
@@ -405,70 +400,6 @@ private fun DetailRow(label: String, value: String) {
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun RecommendedPSICard(psi: TiresPSI) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Recommended Tire Pressure",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            
-            Spacer(Modifier.height(16.dp))
-            
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                PSIValue("FL", psi.frontLeft)
-                PSIValue("FR", psi.frontRight)
-                PSIValue("RL", psi.rearLeft)
-                PSIValue("RR", psi.rearRight)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PSIValue(position: String, value: Float) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = position,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = String.format("%.1f", value),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "PSI",
-            style = MaterialTheme.typography.labelSmall
         )
     }
 }

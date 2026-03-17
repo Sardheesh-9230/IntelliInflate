@@ -11,13 +11,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.intellinflate.bluetooth.BluetoothConnectionState
 import com.example.intellinflate.models.*
-import com.example.intellinflate.ui.components.*
 import com.example.intellinflate.viewmodel.VehicleUIState
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
@@ -110,6 +111,7 @@ fun MainScreen(
                     selectedDevice = uiState.selectedDevice,
                     onSelectDevice = onSelectDevice,
                     onConnect = onConnect,
+                    onStartDemo = onToggleDemoMode,
                     onRefresh = onRefreshDevices,
                     modifier = Modifier
                         .fillMaxSize()
@@ -170,6 +172,12 @@ fun ConnectionStatusIndicator(connectionState: BluetoothConnectionState, isDemoM
             contentDescription = text,
             tint = color,
             modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -242,9 +250,24 @@ fun DeviceSelectionScreen(
     selectedDevice: BluetoothDevice?,
     onSelectDevice: (BluetoothDevice) -> Unit,
     onConnect: () -> Unit,
+    onStartDemo: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showOnlyEsp32 by rememberSaveable { mutableStateOf(true) }
+
+    val filteredDevices = remember(devices, searchQuery, showOnlyEsp32) {
+        devices.filter { device ->
+            val deviceName = device.name.orEmpty()
+            val searchHit = searchQuery.isBlank() ||
+                deviceName.contains(searchQuery, ignoreCase = true) ||
+                device.address.contains(searchQuery, ignoreCase = true)
+            val esp32Hit = !showOnlyEsp32 || deviceName.contains("ESP", ignoreCase = true)
+            searchHit && esp32Hit
+        }
+    }
+
     Column(modifier = modifier.padding(16.dp)) {
         // Demo Mode Card - Prominent
         Card(
@@ -279,7 +302,7 @@ fun DeviceSelectionScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    onClick = { /* Will be handled by the play icon in toolbar */ },
+                    onClick = onStartDemo,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFF59E0B)
@@ -287,7 +310,7 @@ fun DeviceSelectionScreen(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Click the Play icon above to start")
+                    Text("Start Demo Mode")
                 }
             }
         }
@@ -310,8 +333,50 @@ fun DeviceSelectionScreen(
         }
         
         Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = {
+                Icon(Icons.Default.Search, contentDescription = null)
+            },
+            trailingIcon = {
+                if (searchQuery.isNotBlank()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                    }
+                }
+            },
+            placeholder = { Text("Search by name or MAC address") },
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = showOnlyEsp32,
+                onClick = { showOnlyEsp32 = !showOnlyEsp32 },
+                label = { Text("ESP32 only") },
+                leadingIcon = {
+                    Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            )
+            Text(
+                text = "${filteredDevices.size} devices",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
         
-        if (devices.isEmpty()) {
+        if (filteredDevices.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -323,23 +388,34 @@ fun DeviceSelectionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "No paired devices found",
+                        text = if (devices.isEmpty()) "No paired devices found" else "No matching devices",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Please pair your ESP32 device in Bluetooth settings",
+                        text = if (devices.isEmpty()) {
+                            "Please pair your ESP32 device in Bluetooth settings"
+                        } else {
+                            "Try changing filters or search text"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Refresh Devices")
+                    }
                 }
             }
         } else {
             LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(devices) { device ->
+                items(filteredDevices) { device ->
                     DeviceCard(
                         device = device,
                         isSelected = device == selectedDevice,
@@ -357,7 +433,13 @@ fun DeviceSelectionScreen(
             ) {
                 Icon(Icons.Default.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Connect to Device")
+                Text(
+                    if (selectedDevice != null) {
+                        "Connect to ${selectedDevice.name ?: "Selected Device"}"
+                    } else {
+                        "Connect to Device"
+                    }
+                )
             }
         }
     }
@@ -390,7 +472,8 @@ fun DeviceCard(
             Column {
                 Text(
                     text = device.name ?: "Unknown Device",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 )
                 Text(
                     text = device.address,
@@ -398,12 +481,15 @@ fun DeviceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (isSelected) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary
+                    imageVector = Icons.Default.Bluetooth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                RadioButton(selected = isSelected, onClick = onSelect)
             }
         }
     }

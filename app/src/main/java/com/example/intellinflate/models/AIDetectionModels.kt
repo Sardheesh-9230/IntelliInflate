@@ -426,7 +426,6 @@ enum class RecommendationPriority {
 enum class RecommendedAction {
     MONITOR,
     CLEAN,
-    INFLATE,
     ROTATE,
     BALANCE,
     ALIGNMENT_CHECK,
@@ -466,7 +465,7 @@ data class CostEstimate(
  */
 
 /**
- * Complete response from ESP32 PSI PILOT station
+ * Complete response from ESP32 IntelliInflate station
  */
 data class ESP32Response(
     val timestamp: Long = System.currentTimeMillis(),
@@ -475,8 +474,6 @@ data class ESP32Response(
     val responseType: ESP32ResponseType,
     val vehicleDetection: VehicleDetectionResult? = null,
     val tireScan: TireScanResult? = null,
-    val inflationData: ESP32LiveData? = null,
-    val leakTest: LeakTestResult? = null,
     val systemStatus: SystemStatus? = null,
     val error: ErrorInfo? = null
 )
@@ -484,22 +481,10 @@ data class ESP32Response(
 enum class ESP32ResponseType {
     VEHICLE_DETECTED,
     TIRE_SCAN_COMPLETE,
-    INFLATION_UPDATE,
-    LEAK_TEST_RESULT,
     SESSION_COMPLETE,
     SYSTEM_STATUS,
     ERROR
 }
-
-data class LeakTestResult(
-    val testId: String,
-    val tirePosition: TirePosition,
-    val hasLeak: Boolean,
-    val leakRate: Float?, // PSI per minute
-    val testDuration: Long, // seconds
-    val pressureReadings: List<PressureReading>,
-    val confidence: Float
-)
 
 data class SystemStatus(
     val isOnline: Boolean,
@@ -513,9 +498,6 @@ data class SystemStatus(
 
 data class HardwareStatus(
     val cameraOnline: Boolean,
-    val pressureSensorOnline: Boolean,
-    val compressorOnline: Boolean,
-    val valveOnline: Boolean,
     val temperature: Float? // ESP32 temperature
 )
 

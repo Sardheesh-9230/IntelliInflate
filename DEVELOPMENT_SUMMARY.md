@@ -1,15 +1,15 @@
-# PSI PILOT Mobile App - Development Summary
+# IntelliInflate Mobile App - Development Summary
 
-## 🎯 Project Overview
+## Project Overview
 
-Successfully developed a comprehensive **Kotlin Android mobile application** for the PSI PILOT smart tire inflation system. The app displays AI-detected data from vehicle recognition and tire crack detection systems, providing an intuitive interface for modern tire service stations.
+Successfully developed a comprehensive **Kotlin Android mobile application** for the IntelliInflate tire health monitoring system. The app displays AI-detected data from vehicle recognition and tire crack detection systems, providing an intuitive interface for modern tire service stations.
 
 ## ✅ What Was Built
 
 ### 1. **Complete Data Model System** (3 files)
 
 #### `PsiPilotModels.kt`
-Core data models for PSI PILOT functionality:
+Core data models for IntelliInflate functionality:
 - **VehicleProfile**: Detected vehicle with license plate, type, recommended PSI
 - **InflationSession**: Real-time inflation tracking with status and progress
 - **TireHealthReport**: Comprehensive tire diagnostics

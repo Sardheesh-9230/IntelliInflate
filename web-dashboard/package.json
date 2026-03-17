@@ -1,17 +1,27 @@
 {
   "name": "intellinflate-websocket-server",
-  "version": "1.0.0",
-  "description": "WebSocket server for IntelliInflate ESP32 communication",
+  "version": "2.0.0",
+  "description": "IoT bridge server for IntelliInflate — ESP32, MongoDB Atlas, WebSocket",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
-  "keywords": ["websocket", "esp32", "serial", "iot"],
+  "keywords": [
+    "websocket",
+    "esp32",
+    "serial",
+    "iot",
+    "mongodb"
+  ],
   "author": "IntelliInflate Team",
   "license": "MIT",
   "dependencies": {
-    "ws": "^8.14.2",
+    "@serialport/parser-readline": "^12.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.1",
+    "mongodb": "^6.21.0",
     "serialport": "^12.0.0",
-    "@serialport/parser-readline": "^12.0.0"
+    "ws": "^8.14.2"
   }
 }

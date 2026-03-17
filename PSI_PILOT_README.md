@@ -1,8 +1,8 @@
-# PSI PILOT - AI-Powered Smart Tire Inflation System
+# IntelliInflate - AI-Powered Tire Health Monitoring System
 
-## 🚗 Overview
+## Overview
 
-PSI PILOT is a next-generation intelligent tire service platform that combines **AI-based vehicle detection**, **tire crack detection**, **automated inflation**, and **comprehensive tire health monitoring** to revolutionize tire maintenance at petrol stations.
+IntelliInflate is an intelligent tire health monitoring platform that combines **AI-based vehicle detection** and **tire crack detection** to provide comprehensive tire health assessments at service stations.
 
 ## ✨ Key Features
 

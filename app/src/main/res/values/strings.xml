@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">Intellinflate</string>
+    <string name="app_name">IntelliInflate</string>
+    <string name="app_tagline">AI-Powered Tire Health Monitoring</string>
 </resources>

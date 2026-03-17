@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * ESP32 WiFi Communication Manager
- * Handles HTTP communication with ESP32 web server for PSI PILOT
+ * Handles HTTP communication with ESP32 web server for IntelliInflate Health Scanner
  */
 class ESP32WiFiManager {
     
@@ -113,24 +113,6 @@ class ESP32WiFiManager {
     }
     
     /**
-     * Start a new inflation session
-     */
-    suspend fun startSession(): Result<String> {
-        return makeRequest("/api/session/start", SessionStartResponse::class.java) { response ->
-            response.sessionId
-        }
-    }
-    
-    /**
-     * Get current session status
-     */
-    suspend fun getSessionStatus(sessionId: String): Result<InflationSession> {
-        return makeRequest("/api/session/status?id=$sessionId", SessionStatusResponse::class.java) { response ->
-            response.session
-        }
-    }
-    
-    /**
      * Request vehicle detection
      */
     suspend fun requestVehicleDetection(): Result<VehicleDetectionResult> {
@@ -161,68 +143,7 @@ class ESP32WiFiManager {
         }
     }
     
-    /**
-     * Get live inflation data
-     */
-    suspend fun getInflationData(): Result<ESP32LiveData> {
-        return makeRequest("/api/inflation/live", InflationDataResponse::class.java) { response ->
-            response.data
-        }
-    }
-    
-    /**
-     * Request leak test
-     */
-    suspend fun requestLeakTest(tirePosition: TirePosition): Result<LeakTestResult> {
-        val json = gson.toJson(mapOf("tirePosition" to tirePosition.name))
-        return makePostRequest("/api/tire/leaktest", json, LeakTestResponse::class.java) { response ->
-            _latestResponse.value = ESP32Response(
-                stationId = response.stationId,
-                sessionId = response.sessionId,
-                responseType = ESP32ResponseType.LEAK_TEST_RESULT,
-                leakTest = response.result
-            )
-            response.result
-        }
-    }
-    
-    /**
-     * Set target PSI for inflation
-     */
-    suspend fun setTargetPSI(tiresPSI: TiresPSI): Result<Boolean> {
-        val json = gson.toJson(tiresPSI)
-        return makePostRequest("/api/inflation/settarget", json, BasicResponse::class.java) { response ->
-            response.success
-        }
-    }
-    
-    /**
-     * Start inflation for specific tire
-     */
-    suspend fun startInflation(tirePosition: TirePosition): Result<Boolean> {
-        val json = gson.toJson(mapOf("tirePosition" to tirePosition.name))
-        return makePostRequest("/api/inflation/start", json, BasicResponse::class.java) { response ->
-            response.success
-        }
-    }
-    
-    /**
-     * Stop inflation
-     */
-    suspend fun stopInflation(): Result<Boolean> {
-        return makeRequest("/api/inflation/stop", BasicResponse::class.java) { response ->
-            response.success
-        }
-    }
-    
-    /**
-     * Get service history for vehicle
-     */
-    suspend fun getServiceHistory(licensePlate: String): Result<ServiceHistory> {
-        return makeRequest("/api/history?plate=$licensePlate", ServiceHistoryResponse::class.java) { response ->
-            response.history
-        }
-    }
+
     
     /**
      * Generic GET request
@@ -314,25 +235,14 @@ class ESP32WiFiManager {
     }
     
     /**
-     * Start automatic polling
+     * Start automatic polling for station status
      */
     private fun startPolling(interval: Long) {
         stopPolling()
         pollingJob = scope.launch {
             while (isActive) {
                 try {
-                    val state = _connectionState.value
-                    if (state is ConnectionState.Connected) {
-                        // Poll for inflation data
-                        getInflationData().onSuccess { data ->
-                            _latestResponse.value = ESP32Response(
-                                stationId = state.stationInfo.stationId,
-                                sessionId = null,
-                                responseType = ESP32ResponseType.INFLATION_UPDATE,
-                                inflationData = data
-                            )
-                        }
-                    }
+                    // Polling reserved for future health-check pings
                 } catch (e: Exception) {
                     Log.e(TAG, "Polling error", e)
                 }
@@ -369,15 +279,6 @@ class ESP32WiFiManager {
         val capabilities: List<StationCapability>
     )
     
-    private data class SessionStartResponse(
-        val sessionId: String,
-        val timestamp: Long
-    )
-    
-    private data class SessionStatusResponse(
-        val session: InflationSession
-    )
-    
     private data class VehicleDetectionResponse(
         val stationId: String,
         val sessionId: String?,
@@ -390,22 +291,9 @@ class ESP32WiFiManager {
         val result: TireScanResult
     )
     
-    private data class InflationDataResponse(
-        val data: ESP32LiveData
-    )
-    
-    private data class LeakTestResponse(
-        val stationId: String,
-        val sessionId: String?,
-        val result: LeakTestResult
-    )
-    
     private data class BasicResponse(
         val success: Boolean,
         val message: String? = null
     )
     
-    private data class ServiceHistoryResponse(
-        val history: ServiceHistory
-    )
 }

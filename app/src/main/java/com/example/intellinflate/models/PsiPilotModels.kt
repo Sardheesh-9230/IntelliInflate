@@ -1,7 +1,5 @@
 package com.example.intellinflate.models
 
-import java.util.Date
-
 /**
  * Vehicle Profile - Detected and classified vehicle information
  */
@@ -12,69 +10,20 @@ data class VehicleProfile(
     val make: String? = null,
     val model: String? = null,
     val year: Int? = null,
-    val recommendedPSI: TiresPSI,
     val imageUrl: String? = null,
     val detectedAt: Long = System.currentTimeMillis()
 )
 
-enum class VehicleType(val displayName: String, val defaultPSI: Float) {
-    MOTORCYCLE("Motorcycle", 28f),
-    HATCHBACK("Hatchback", 32f),
-    SEDAN("Sedan", 33f),
-    SUV("SUV", 35f),
-    PICKUP_TRUCK("Pickup Truck", 35f),
-    VAN("Van", 36f),
-    TRUCK("Truck", 80f),
-    BUS("Bus", 105f),
-    UNKNOWN("Unknown", 32f)
-}
-
-/**
- * Tire PSI configuration for all wheels
- */
-data class TiresPSI(
-    val frontLeft: Float,
-    val frontRight: Float,
-    val rearLeft: Float,
-    val rearRight: Float,
-    val unit: PressureUnit = PressureUnit.PSI
-) {
-    fun toList() = listOf(frontLeft, frontRight, rearLeft, rearRight)
-    fun average() = toList().average().toFloat()
-}
-
-enum class PressureUnit(val symbol: String) {
-    PSI("PSI"),
-    BAR("bar"),
-    KPA("kPa")
-}
-
-/**
- * Inflation Session - Real-time inflation tracking
- */
-data class InflationSession(
-    val sessionId: String,
-    val vehicle: VehicleProfile,
-    val startTime: Long,
-    val endTime: Long? = null,
-    val targetPSI: TiresPSI,
-    val initialPSI: TiresPSI? = null,
-    val currentPSI: TiresPSI? = null,
-    val status: InflationStatus,
-    val currentTire: TirePosition? = null,
-    val pressureGraph: List<PressureReading> = emptyList()
-)
-
-enum class InflationStatus {
-    WAITING_FOR_CONNECTION,
-    DETECTING_VEHICLE,
-    READY_TO_START,
-    INFLATING,
-    TESTING_FOR_LEAKS,
-    ANALYZING_TIRE_HEALTH,
-    COMPLETED,
-    STOPPED,
-    ERROR
+enum class VehicleType(val displayName: String) {
+    MOTORCYCLE("Motorcycle"),
+    HATCHBACK("Hatchback"),
+    SEDAN("Sedan"),
+    SUV("SUV"),
+    PICKUP_TRUCK("Pickup Truck"),
+    VAN("Van"),
+    TRUCK("Truck"),
+    BUS("Bus"),
+    UNKNOWN("Unknown")
 }
 
 enum class TirePosition(val displayName: String) {
@@ -85,16 +34,6 @@ enum class TirePosition(val displayName: String) {
 }
 
 /**
- * Pressure Reading - Time-series data for monitoring
- */
-data class PressureReading(
-    val timestamp: Long,
-    val pressure: Float,
-    val temperature: Float? = null,
-    val tirePosition: TirePosition
-)
-
-/**
  * Tire Health Report - Comprehensive tire diagnostics
  */
 data class TireHealthReport(
@@ -102,7 +41,6 @@ data class TireHealthReport(
     val vehicle: VehicleProfile,
     val timestamp: Long = System.currentTimeMillis(),
     val tireConditions: Map<TirePosition, TireCondition>,
-    val leakDetection: LeakDetectionResult,
     val overallHealth: TireHealthStatus,
     val recommendations: List<String>,
     val warnings: List<TireWarning>
@@ -110,13 +48,9 @@ data class TireHealthReport(
 
 data class TireCondition(
     val position: TirePosition,
-    val currentPSI: Float,
-    val targetPSI: Float,
     val temperature: Float?,
     val treadDepth: TreadDepthStatus,
     val wearPattern: WearPattern,
-    val hasLeak: Boolean,
-    val leakRate: Float? = null, // PSI per minute
     val condition: TireHealthStatus,
     val notes: String? = null
 )
@@ -147,38 +81,6 @@ enum class WearPattern {
 }
 
 /**
- * Leak Detection Result
- */
-data class LeakDetectionResult(
-    val hasLeaks: Boolean,
-    val leaksDetected: List<LeakInfo>,
-    val testDuration: Long, // milliseconds
-    val confidenceLevel: Float // 0.0 to 1.0
-)
-
-data class LeakInfo(
-    val tirePosition: TirePosition,
-    val leakType: LeakType,
-    val leakRate: Float, // PSI per minute
-    val severity: LeakSeverity,
-    val detectedAt: Long
-)
-
-enum class LeakType {
-    SLOW_LEAK,      // < 0.5 PSI/min
-    MODERATE_LEAK,  // 0.5-2 PSI/min
-    FAST_LEAK,      // > 2 PSI/min
-    PUNCTURE        // Detected puncture
-}
-
-enum class LeakSeverity {
-    MINOR,
-    MODERATE,
-    SEVERE,
-    CRITICAL
-}
-
-/**
  * Tire Warning
  */
 data class TireWarning(
@@ -189,13 +91,11 @@ data class TireWarning(
 )
 
 enum class WarningType {
-    LOW_PRESSURE,
-    HIGH_PRESSURE,
-    PRESSURE_IMBALANCE,
-    LEAK_DETECTED,
     WORN_TREAD,
     IRREGULAR_WEAR,
     HIGH_TEMPERATURE,
+    SIDEWALL_DAMAGE,
+    FOREIGN_OBJECT,
     CALIBRATION_NEEDED
 }
 
@@ -225,15 +125,12 @@ data class ServiceRecord(
 )
 
 enum class ServiceType {
-    INFLATION,
-    LEAK_CHECK,
     TIRE_INSPECTION,
-    PRESSURE_ADJUSTMENT,
     FULL_DIAGNOSTIC
 }
 
 /**
- * PSI Pilot Station Information
+ * IntelliInflate Station Information
  */
 data class PsiPilotStation(
     val stationId: String,
@@ -255,25 +152,9 @@ enum class StationStatus {
 }
 
 enum class StationCapability {
-    AUTO_INFLATE,
-    LEAK_DETECTION,
     TIRE_HEALTH_SCAN,
     VEHICLE_DETECTION,
     NUMBER_PLATE_RECOGNITION,
     TEMPERATURE_MONITORING
 }
 
-/**
- * Real-time ESP32 Data
- */
-data class ESP32LiveData(
-    val timestamp: Long = System.currentTimeMillis(),
-    val currentPSI: Float,
-    val targetPSI: Float,
-    val temperature: Float?,
-    val isInflating: Boolean,
-    val valveOpen: Boolean,
-    val compressorRunning: Boolean,
-    val progress: Float, // 0.0 to 1.0
-    val estimatedTimeRemaining: Int? = null // seconds
-)

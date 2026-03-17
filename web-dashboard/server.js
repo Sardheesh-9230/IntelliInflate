@@ -1,170 +1,265 @@
-const WebSocket = require('ws');
-const { SerialPort } = require('serialport');
+﻿require('dotenv').config();
+const express    = require('express');
+const cors       = require('cors');
+const WebSocket  = require('ws');
+const { MongoClient } = require('mongodb');
+const { SerialPort }  = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 
-// Configuration
-const WS_PORT = 8080;
-const SERIAL_PORT = 'COM3'; // Change this to your ESP32 serial port
-const BAUD_RATE = 115200;
+// ── Config ───────────────────────────────────────────────────────────────────
+const HTTP_PORT  = process.env.HTTP_PORT  || 3000;
+const WS_PORT    = process.env.WS_PORT    || 8080;
+const SERIAL_PORT = process.env.SERIAL_PORT || 'COM3';
+const BAUD_RATE  = parseInt(process.env.BAUD_RATE) || 115200;
+const MONGODB_URI = process.env.MONGODB_URI || '';
+const MONGODB_DB  = process.env.MONGODB_DB  || 'intellinflate_db';
 
-// Create WebSocket server
+// ── MongoDB ──────────────────────────────────────────────────────────────────
+let db = null;
+
+async function connectMongo() {
+    if (!MONGODB_URI || MONGODB_URI.includes('<username>')) {
+        console.warn('⚠️  MongoDB URI not set in .env — database writes disabled');
+        return;
+    }
+    try {
+        const client = new MongoClient(MONGODB_URI, {
+            // Prefer IPv4 to avoid IPv6/NAT64 TLS issues seen on some networks.
+            family: 4,
+            serverSelectionTimeoutMS: 30000,
+            connectTimeoutMS: 30000
+        });
+        await client.connect();
+        db = client.db(MONGODB_DB);
+        console.log(`✅ MongoDB connected → ${MONGODB_DB}`);
+
+        // Explicitly create collections when they do not exist yet.
+        const requiredCollections = ['tire_scans', 'vehicles', 'service_history', 'users'];
+        const existing = await db.listCollections({}, { nameOnly: true }).toArray();
+        const existingNames = new Set(existing.map(c => c.name));
+        for (const name of requiredCollections) {
+            if (!existingNames.has(name)) {
+                await db.createCollection(name);
+                console.log(`🆕 Collection created: ${name}`);
+            }
+        }
+
+        // Ensure indexes on the collections
+        await db.collection('tire_scans').createIndex({ licensePlate: 1, timestampMillis: -1 });
+        await db.collection('vehicles').createIndex({ licensePlate: 1 }, { unique: true });
+        await db.collection('service_history').createIndex({ licensePlate: 1, performedAtMillis: -1 });
+        await db.collection('users').createIndex({ email: 1 }, { unique: true });
+        console.log('📑 Indexes ensured on all collections');
+    } catch (err) {
+        console.error('❌ MongoDB connection failed:', err.message);
+        if (err.cause?.message) {
+            console.error('   cause:', err.cause.message);
+        }
+        console.error('   hint: verify Atlas IP allowlist, DB user, and local TLS/proxy path');
+    }
+}
+
+// Save a scan document (called from serial parser + HTTP route)
+async function saveScan(doc) {
+    if (!db) return;
+    try {
+        await db.collection('tire_scans').insertOne({ ...doc, insertedAt: new Date() });
+        console.log(`💾 tire_scans saved [${doc.tirePosition}] score=${doc.overallScore}`);
+
+        // Auto-log service event
+        await db.collection('service_history').insertOne({
+            serviceId: require('crypto').randomUUID(),
+            vehicleId: doc.vehicleId || '',
+            licensePlate: doc.licensePlate || '',
+            serviceType: 'TYRE_SCAN',
+            description: `Tyre scan: ${doc.tirePosition} — score ${doc.overallScore}/100`,
+            performedAtMillis: doc.timestampMillis || Date.now(),
+            costEstimate: 0,
+            insertedAt: new Date()
+        });
+    } catch (err) {
+        console.error('❌ saveScan error:', err.message);
+    }
+}
+
+// ── Express HTTP server (ESP32 WiFi endpoint) ─────────────────────────────────
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Health check
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok', db: db ? 'connected' : 'disconnected', ts: Date.now() });
+});
+
+/**
+ * POST /api/scan
+ * ESP32 sends a tire scan payload over WiFi to this endpoint.
+ *
+ * Expected JSON body:
+ * {
+ *   "licensePlate": "ABC-1234",
+ *   "vehicleId": "VEH-001",
+ *   "tirePosition": "FRONT_LEFT",    // FRONT_LEFT | FRONT_RIGHT | REAR_LEFT | REAR_RIGHT
+ *   "overallScore": 88,
+ *   "healthStatus": "GOOD",
+ *   "hasCracks": false,
+ *   "crackSeverity": "NONE",
+ *   "hasForeignObjects": false,
+ *   "hasSidewallDamage": false,
+ *   "averageTreadDepth": 6.5,
+ *   "estimatedRemainingLifeKm": 18000,
+ *   "aiModelVersion": "v2.1.0"
+ * }
+ */
+app.post('/api/scan', async (req, res) => {
+    const data = req.body;
+    if (!data.tirePosition || data.overallScore === undefined) {
+        return res.status(400).json({ error: 'tirePosition and overallScore are required' });
+    }
+    const doc = {
+        scanId: require('crypto').randomUUID(),
+        timestampMillis: Date.now(),
+        ...data
+    };
+    await saveScan(doc);
+    broadcastToClients({ type: 'scan', ...doc });
+    res.status(201).json({ ok: true, scanId: doc.scanId });
+});
+
+/**
+ * POST /api/vehicle
+ * Register or update a vehicle (upsert by licensePlate).
+ */
+app.post('/api/vehicle', async (req, res) => {
+    const data = req.body;
+    if (!data.licensePlate) return res.status(400).json({ error: 'licensePlate required' });
+    if (db) {
+        await db.collection('vehicles').updateOne(
+            { licensePlate: data.licensePlate },
+            { $set: { ...data, updatedAt: new Date() }, $setOnInsert: { createdAt: new Date() } },
+            { upsert: true }
+        );
+    }
+    broadcastToClients({ type: 'vehicle', ...data });
+    res.status(200).json({ ok: true });
+});
+
+/**
+ * GET /api/scans/:licensePlate
+ * Fetch latest 50 scans for a plate — used by Android app.
+ */
+app.get('/api/scans/:licensePlate', async (req, res) => {
+    if (!db) return res.json([]);
+    const scans = await db.collection('tire_scans')
+        .find({ licensePlate: req.params.licensePlate })
+        .sort({ timestampMillis: -1 })
+        .limit(50)
+        .toArray();
+    res.json(scans);
+});
+
+/**
+ * GET /api/history/:licensePlate
+ * Fetch service history for a plate.
+ */
+app.get('/api/history/:licensePlate', async (req, res) => {
+    if (!db) return res.json([]);
+    const history = await db.collection('service_history')
+        .find({ licensePlate: req.params.licensePlate })
+        .sort({ performedAtMillis: -1 })
+        .limit(100)
+        .toArray();
+    res.json(history);
+});
+
+app.listen(HTTP_PORT, () => {
+    console.log(`🚀 HTTP API running on http://localhost:${HTTP_PORT}`);
+    console.log(`   ESP32 WiFi endpoint → POST http://<server-ip>:${HTTP_PORT}/api/scan`);
+});
+
+// ── WebSocket server (Android app real-time feed) ─────────────────────────────
 const wss = new WebSocket.Server({ port: WS_PORT });
+let connectedClients = new Set();
 
 console.log(`🌐 WebSocket server started on ws://localhost:${WS_PORT}`);
 
-// Serial port connection
-let serialPort = null;
-let parser = null;
-let connectedClients = new Set();
+wss.on('connection', (ws, req) => {
+    const ip = req.socket.remoteAddress;
+    console.log(`✅ WS client connected: ${ip}`);
+    connectedClients.add(ws);
+    ws.send(JSON.stringify({ type: 'connection', message: 'Connected to IntelliInflate Server', ts: Date.now() }));
 
-// Try to connect to serial port
+    ws.on('message', (msg) => {
+        console.log(`📨 WS message: ${msg}`);
+        if (serialPort && serialPort.isOpen) serialPort.write(msg + '\n');
+    });
+    ws.on('close', () => { connectedClients.delete(ws); console.log(`👋 WS client left: ${ip}`); });
+    ws.on('error', () => connectedClients.delete(ws));
+});
+
+function broadcastToClients(data) {
+    const msg = JSON.stringify(data);
+    connectedClients.forEach(c => { if (c.readyState === WebSocket.OPEN) c.send(msg); });
+}
+
+// ── Serial (USB cable mode) ───────────────────────────────────────────────────
+let serialPort = null;
+
 function connectToSerial() {
     try {
-        serialPort = new SerialPort({
-            path: SERIAL_PORT,
-            baudRate: BAUD_RATE
-        });
+        serialPort = new SerialPort({ path: SERIAL_PORT, baudRate: BAUD_RATE });
+        const parser = serialPort.pipe(new ReadlineParser({ delimiter: '\n' }));
 
-        parser = serialPort.pipe(new ReadlineParser({ delimiter: '\n' }));
+        serialPort.on('open', () => console.log(`📡 Serial ${SERIAL_PORT} opened`));
+        serialPort.on('error', err => { console.error('❌ Serial error:', err.message); });
+        serialPort.on('close', () => { console.log('📴 Serial closed'); setTimeout(connectToSerial, 5000); });
 
-        serialPort.on('open', () => {
-            console.log(`📡 Serial port ${SERIAL_PORT} opened successfully`);
-        });
-
-        parser.on('data', (data) => {
+        parser.on('data', async (raw) => {
             try {
-                // Parse JSON data from ESP32
-                const jsonData = JSON.parse(data);
-                console.log('📊 Data received:', data);
+                const data = JSON.parse(raw.trim());
+                console.log('📊 Serial data:', data);
+                broadcastToClients({ type: 'serial', ...data });
 
-                // Broadcast to all connected WebSocket clients
-                broadcastToClients(jsonData);
-            } catch (error) {
-                // Ignore parse errors
-                console.error('Parse error:', error.message);
-            }
+                // If the ESP32 sends a full scan payload, persist it
+                if (data.tirePosition !== undefined && data.overallScore !== undefined) {
+                    await saveScan({ scanId: require('crypto').randomUUID(), timestampMillis: Date.now(), ...data });
+                }
+            } catch (e) { /* not JSON, ignore */ }
         });
-
-        serialPort.on('error', (error) => {
-            console.error('❌ Serial port error:', error.message);
-        });
-
-        serialPort.on('close', () => {
-            console.log('📴 Serial port closed');
-            setTimeout(connectToSerial, 5000); // Retry after 5 seconds
-        });
-
-    } catch (error) {
-        console.error('❌ Failed to connect to serial port:', error.message);
-        console.log('⏳ Retrying in 5 seconds...');
+    } catch (err) {
+        console.error('❌ Serial open failed:', err.message);
         setTimeout(connectToSerial, 5000);
     }
 }
-
-// WebSocket server events
-wss.on('connection', (ws, req) => {
-    const clientIp = req.socket.remoteAddress;
-    console.log(`✅ New client connected from ${clientIp}`);
-    connectedClients.add(ws);
-
-    // Send welcome message
-    ws.send(JSON.stringify({
-        type: 'connection',
-        message: 'Connected to IntelliInflate WebSocket Server',
-        timestamp: new Date().toISOString()
-    }));
-
-    ws.on('message', (message) => {
-        console.log(`📨 Received from client: ${message}`);
-        
-        // Forward commands to ESP32 if serial is connected
-        if (serialPort && serialPort.isOpen) {
-            serialPort.write(message + '\n');
-        }
-    });
-
-    ws.on('close', () => {
-        console.log(`👋 Client disconnected from ${clientIp}`);
-        connectedClients.delete(ws);
-    });
-
-    ws.on('error', (error) => {
-        console.error('❌ WebSocket error:', error.message);
-        connectedClients.delete(ws);
-    });
-});
-
-// Broadcast data to all connected clients
-function broadcastToClients(data) {
-    const message = JSON.stringify(data);
-    let sentCount = 0;
-
-    connectedClients.forEach((client) => {
-        if (client.readyState === WebSocket.OPEN) {
-            client.send(message);
-            sentCount++;
-        }
-    });
-
-    if (sentCount > 0) {
-        console.log(`📤 Broadcasted to ${sentCount} client(s)`);
-    }
-}
-
-// Start serial connection
 connectToSerial();
 
-// Demo mode - Generate mock data if serial is not connected
-let demoInterval = null;
-
-function startDemoMode() {
-    console.log('🎮 Starting demo mode (no serial connection)');
-    
-    demoInterval = setInterval(() => {
-        const mockData = {
-            tires: [
-                { pos: 0, pressure: 30 + Math.random() * 5, temp: 25 + Math.random() * 15 },
-                { pos: 1, pressure: 30 + Math.random() * 5, temp: 25 + Math.random() * 15 },
-                { pos: 2, pressure: 30 + Math.random() * 5, temp: 25 + Math.random() * 15 },
-                { pos: 3, pressure: 30 + Math.random() * 5, temp: 25 + Math.random() * 15 }
-            ],
-            vehicle: {
-                speed: Math.random() * 120,
-                battery: 11.5 + Math.random() * 1.5,
-                engineTemp: 70 + Math.random() * 40,
-                fuel: 20 + Math.random() * 80,
-                odometer: 12345 + Math.random() * 100,
-                engineStatus: Math.floor(Math.random() * 5)
-            }
-        };
-
-        broadcastToClients(mockData);
-    }, 2000);
-}
-
-// Enable demo mode after 10 seconds if no serial connection
+// ── Demo mode (no hardware) ───────────────────────────────────────────────────
 setTimeout(() => {
     if (!serialPort || !serialPort.isOpen) {
-        startDemoMode();
+        console.log('🎮 Demo mode active (simulated ESP32 data)');
+        const positions = ['FRONT_LEFT', 'FRONT_RIGHT', 'REAR_LEFT', 'REAR_RIGHT'];
+        setInterval(() => {
+            broadcastToClients({
+                type: 'demo',
+                tires: positions.map(pos => ({
+                    pos,
+                    pressure: +(30 + Math.random() * 5).toFixed(1),
+                    temp: +(25 + Math.random() * 15).toFixed(1)
+                })),
+                ts: Date.now()
+            });
+        }, 2000);
     }
 }, 10000);
 
-// Graceful shutdown
+// ── Startup ───────────────────────────────────────────────────────────────────
+connectMongo();
+
 process.on('SIGINT', () => {
-    console.log('\n🛑 Shutting down server...');
-    
-    if (demoInterval) {
-        clearInterval(demoInterval);
-    }
-    
-    if (serialPort && serialPort.isOpen) {
-        serialPort.close();
-    }
-    
-    wss.close(() => {
-        console.log('👋 WebSocket server closed');
-        process.exit(0);
-    });
+    console.log('\n🛑 Shutting down...');
+    if (serialPort && serialPort.isOpen) serialPort.close();
+    wss.close(() => process.exit(0));
 });
 
-console.log('ℹ️  Press Ctrl+C to stop the server');
+console.log('ℹ️  Press Ctrl+C to stop');
