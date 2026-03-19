@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -24,10 +25,23 @@ fun PsiPilotMainScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    if (!uiState.isLoggedIn) {
+        AppLoginScreen(
+            errorMessage = uiState.error,
+            onLogin = { username, password -> viewModel.login(username, password) },
+            onClearError = { viewModel.clearError() },
+            modifier = modifier
+        )
+        return
+    }
     
     Scaffold(
         topBar = {
-            PsiPilotTopBar(uiState = uiState)
+            PsiPilotTopBar(
+                uiState = uiState,
+                onLogout = { viewModel.logout() }
+            )
         },
         bottomBar = {
             PsiPilotBottomBar(
@@ -86,7 +100,10 @@ fun PsiPilotMainScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PsiPilotTopBar(uiState: PsiPilotUIState) {
+private fun PsiPilotTopBar(
+    uiState: PsiPilotUIState,
+    onLogout: () -> Unit
+) {
     TopAppBar(
         title = {
             Column {
@@ -102,11 +119,119 @@ private fun PsiPilotTopBar(uiState: PsiPilotUIState) {
                 )
             }
         },
+        actions = {
+            uiState.currentUsername?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            TextButton(onClick = onLogout) {
+                Icon(Icons.Default.Logout, contentDescription = "Logout")
+                Spacer(Modifier.width(4.dp))
+                Text("Logout")
+            }
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     )
+}
+
+@Composable
+private fun AppLoginScreen(
+    errorMessage: String?,
+    onLogin: (String, String) -> Unit,
+    onClearError: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "IntelliInflate Login",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Sign in to access the tire monitoring dashboard",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = {
+                        username = it
+                        if (errorMessage != null) onClearError()
+                    },
+                    label = { Text("Username") },
+                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        if (errorMessage != null) onClearError()
+                    },
+                    label = { Text("Password") },
+                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = { onLogin(username, password) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Login, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Login")
+                }
+
+                Text(
+                    text = "Demo credentials: admin / intelli123",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (errorMessage != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                TextButton(onClick = onClearError) {
+                    Text("Dismiss")
+                }
+            }
+        ) {
+            Text(errorMessage)
+        }
+    }
 }
 
 @Composable

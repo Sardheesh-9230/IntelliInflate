@@ -324,6 +324,47 @@ class PsiPilotViewModel(application: Application) : AndroidViewModel(application
     fun selectNavigationTab(tab: NavigationTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
+
+    fun login(username: String, password: String) {
+        val normalizedUser = username.trim()
+        val normalizedPassword = password.trim()
+
+        if (normalizedUser.isEmpty() || normalizedPassword.isEmpty()) {
+            _uiState.update { it.copy(error = "Username and password are required") }
+            return
+        }
+
+        if (isValidUser(normalizedUser, normalizedPassword)) {
+            _uiState.update {
+                it.copy(
+                    isLoggedIn = true,
+                    currentUsername = normalizedUser,
+                    error = null
+                )
+            }
+        } else {
+            _uiState.update { it.copy(error = "Invalid credentials") }
+        }
+    }
+
+    fun logout() {
+        _uiState.update {
+            it.copy(
+                isLoggedIn = false,
+                currentUsername = null,
+                selectedTab = NavigationTab.DASHBOARD,
+                error = null
+            )
+        }
+    }
+
+    private fun isValidUser(username: String, password: String): Boolean {
+        val allowedUsers = mapOf(
+            "admin" to "intelli123",
+            "technician" to "tyre2026"
+        )
+        return allowedUsers[username.lowercase()] == password
+    }
     
     override fun onCleared() {
         super.onCleared()
@@ -338,6 +379,10 @@ class PsiPilotViewModel(application: Application) : AndroidViewModel(application
 data class PsiPilotUIState(
     val connectionState: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val stationInfo: PsiPilotStation? = null,
+
+    // Auth
+    val isLoggedIn: Boolean = false,
+    val currentUsername: String? = null,
     
     // Vehicle Detection
     val vehicleDetectionResult: VehicleDetectionResult? = null,

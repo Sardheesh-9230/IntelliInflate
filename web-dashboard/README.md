@@ -107,6 +107,25 @@ An interactive web-based dashboard for real-time vehicle and tire health monitor
 4. Choose your ESP32 serial port
 5. Data will stream directly from USB!
 
+### Option 5: Deploy Backend on Render (Cloud)
+
+Use this when you want your backend online 24/7 without running your laptop.
+
+1. Push this repository to GitHub.
+2. In Render, create a new `Web Service` from your repository.
+3. Render will auto-detect `render.yaml` at the repository root.
+4. Set environment variables in Render:
+   - `MONGODB_URI` = your MongoDB Atlas URI
+   - `MONGODB_DB` = `intellinflate_db` (or your DB name)
+   - `ENABLE_SERIAL` = `false` (serial port is not available on Render)
+   - `WS_PATH` = `/ws`
+5. Deploy and confirm health endpoint returns `ok`:
+   - `https://<your-service>.onrender.com/health`
+
+After deployment, use these URLs:
+- HTTP API base: `https://<your-service>.onrender.com`
+- WebSocket URL: `wss://<your-service>.onrender.com/ws`
+
 ## 📁 Project Structure
 
 ```

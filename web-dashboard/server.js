@@ -7,8 +7,9 @@ const { SerialPort }  = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 
 // ── Config ───────────────────────────────────────────────────────────────────
-const HTTP_PORT  = process.env.HTTP_PORT  || 3000;
-const WS_PORT    = process.env.WS_PORT    || 8080;
+const HTTP_PORT  = parseInt(process.env.PORT || process.env.HTTP_PORT || '3000', 10);
+const WS_PATH    = process.env.WS_PATH || '/ws';
+const ENABLE_SERIAL = process.env.ENABLE_SERIAL !== 'false' && !process.env.RENDER;
 const SERIAL_PORT = process.env.SERIAL_PORT || 'COM3';
 const BAUD_RATE  = parseInt(process.env.BAUD_RATE) || 115200;
 const MONGODB_URI = process.env.MONGODB_URI || '';
@@ -173,16 +174,16 @@ app.get('/api/history/:licensePlate', async (req, res) => {
     res.json(history);
 });
 
-app.listen(HTTP_PORT, () => {
+const httpServer = app.listen(HTTP_PORT, () => {
     console.log(`🚀 HTTP API running on http://localhost:${HTTP_PORT}`);
     console.log(`   ESP32 WiFi endpoint → POST http://<server-ip>:${HTTP_PORT}/api/scan`);
 });
 
 // ── WebSocket server (Android app real-time feed) ─────────────────────────────
-const wss = new WebSocket.Server({ port: WS_PORT });
+const wss = new WebSocket.Server({ server: httpServer, path: WS_PATH });
 let connectedClients = new Set();
 
-console.log(`🌐 WebSocket server started on ws://localhost:${WS_PORT}`);
+console.log(`🌐 WebSocket server started on ws://localhost:${HTTP_PORT}${WS_PATH}`);
 
 wss.on('connection', (ws, req) => {
     const ip = req.socket.remoteAddress;
@@ -192,7 +193,7 @@ wss.on('connection', (ws, req) => {
 
     ws.on('message', (msg) => {
         console.log(`📨 WS message: ${msg}`);
-        if (serialPort && serialPort.isOpen) serialPort.write(msg + '\n');
+        if (serialPort && serialPort.isOpen) serialPort.write(msg.toString() + '\n');
     });
     ws.on('close', () => { connectedClients.delete(ws); console.log(`👋 WS client left: ${ip}`); });
     ws.on('error', () => connectedClients.delete(ws));
@@ -232,7 +233,11 @@ function connectToSerial() {
         setTimeout(connectToSerial, 5000);
     }
 }
-connectToSerial();
+if (ENABLE_SERIAL) {
+    connectToSerial();
+} else {
+    console.log('ℹ️  Serial bridge disabled (ENABLE_SERIAL=false or cloud environment)');
+}
 
 // ── Demo mode (no hardware) ───────────────────────────────────────────────────
 setTimeout(() => {
@@ -259,7 +264,17 @@ connectMongo();
 process.on('SIGINT', () => {
     console.log('\n🛑 Shutting down...');
     if (serialPort && serialPort.isOpen) serialPort.close();
-    wss.close(() => process.exit(0));
+    wss.close(() => {
+        httpServer.close(() => process.exit(0));
+    });
+});
+
+process.on('SIGTERM', () => {
+    console.log('\n🛑 Received SIGTERM, shutting down...');
+    if (serialPort && serialPort.isOpen) serialPort.close();
+    wss.close(() => {
+        httpServer.close(() => process.exit(0));
+    });
 });
 
 console.log('ℹ️  Press Ctrl+C to stop');

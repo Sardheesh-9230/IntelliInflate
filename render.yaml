@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: intellinflate-backend
+    env: node
+    rootDir: web-dashboard
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: ENABLE_SERIAL
+        value: "false"
+      - key: WS_PATH
+        value: /ws
+      - key: MONGODB_DB
+        value: intellinflate_db
